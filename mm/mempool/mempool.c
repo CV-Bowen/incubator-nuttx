@@ -903,39 +903,47 @@ size_t mempool_navail_throttled(FAR struct mempool_s *pool, bool throttled)
 
 int mempool_info(FAR struct mempool_s *pool, FAR struct mempoolinfo_s *info)
 {
-  size_t blocksize = MEMPOOL_REALBLOCKSIZE(pool->blocksize);
+  size_t blocksize;
   irqstate_t flags;
+  int ret = OK;
 
-  DEBUGASSERT(pool != NULL && info != NULL);
-  mempool_try_init(pool);
-
-  flags = spin_lock_irqsave(&pool->lock);
-  info->ordblks = sq_count(&pool->queue);
-  info->aordblks = pool->nalloc;
-  info->arena = sq_count(&pool->equeue) * MEMPOOL_HEADER_SIZE +
-    (info->aordblks + info->ordblks) * blocksize;
-  info->maxalloc = pool->maxalloc;
-  info->throttle = 0;
-  if (info->ordblks > pool->throttle)
+  if (pool != NULL && info != NULL)
     {
-      info->throttle = info->ordblks - pool->throttle;
-    }
+      blocksize = MEMPOOL_REALBLOCKSIZE(pool->blocksize);
+      mempool_try_init(pool);
 
-  spin_unlock_irqrestore(&pool->lock, flags);
-  info->sizeblks = blocksize;
-  if (mempool_can_wait(pool))
-    {
-      int semcount = 0;
+      flags = spin_lock_irqsave(&pool->lock);
+      info->ordblks = sq_count(&pool->queue);
+      info->aordblks = pool->nalloc;
+      info->arena = sq_count(&pool->equeue) * MEMPOOL_HEADER_SIZE +
+        (info->aordblks + info->ordblks) * blocksize;
+      info->maxalloc = pool->maxalloc;
+      info->throttle = 0;
+      if (info->ordblks > pool->throttle)
+        {
+          info->throttle = info->ordblks - pool->throttle;
+        }
 
-      nxsem_get_value(&pool->waitsem, &semcount);
-      info->nwaiter = semcount >= 0 ? 0 : (unsigned long)-semcount;
+      spin_unlock_irqrestore(&pool->lock, flags);
+      info->sizeblks = blocksize;
+      if (mempool_can_wait(pool))
+        {
+          int semcount = 0;
+
+          nxsem_get_value(&pool->waitsem, &semcount);
+          info->nwaiter = semcount >= 0 ? 0 : (unsigned long)-semcount;
+        }
+      else
+        {
+          info->nwaiter = 0;
+        }
     }
   else
     {
-      info->nwaiter = 0;
+      ret = -EINVAL;
     }
 
-  return 0;
+  return ret;
 }
 
 /****************************************************************************
